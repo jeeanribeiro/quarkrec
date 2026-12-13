@@ -11,4 +11,3 @@ directories="6"
 fs2="0.4"
 qr-core.workspace=true
 qr-muxer.workspace=true
-

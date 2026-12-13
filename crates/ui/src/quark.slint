@@ -1,0 +1,273 @@
+import { ComboBox, LineEdit, ScrollView, Slider, AboutSlint, Palette } from "std-widgets.slint";
+
+global Ink {
+    in-out property <bool> dark: false;
+    out property <color> bg: dark ? #16171b : #ffffff;
+    out property <color> text: dark ? #f3f4f8 : #1a1c23;
+    out property <color> sub: dark ? #acb1c0 : #5a6272;
+    out property <color> line: dark ? #383b44 : #e3e5eb;
+    out property <color> mute: dark ? #25272e : #f3f4f7;
+    out property <color> accent: dark ? #ff736a : #ce3027;
+    out property <color> tint: dark ? #402424 : #fff1ee;
+}
+component Label inherits Text {
+    color: Ink.text; font-size:14px; vertical-alignment:center; overflow:elide;
+}
+component Action inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary;
+    in property <bool> selected;
+    in property <image> glyph;
+    in property <bool> icon-only:false;
+    callback hit();
+    accessible-role:button; accessible-label:label;accessible-action-default=>{root.hit();}
+    height:38px;min-width:34px;border-radius:9px;
+    background:primary ? (zone.has-hover ? #b12b24 : #d63830) : selected ? Ink.tint : zone.has-hover || focus.has-focus ? Ink.line : Ink.mute;
+    border-color: focus.has-focus ? Ink.accent : selected ? Ink.accent : transparent;
+    border-width: 1px;
+    opacity:zone.pressed ? 0.74 : 1;
+    if icon-only: Image { source:root.glyph;width:18px;height:18px;colorize:Ink.text;}
+    if !icon-only: Label {width:parent.width - 6px; text:root.label;font-size:13px;font-weight:600;horizontal-alignment:center;color:root.primary ? #fff : root.selected ? Ink.accent : Ink.text; }
+    focus:=FocusScope {key-pressed(event)=>{if(event.text==Key.Return || event.text==" "){root.hit();return accept;}return reject;}}
+    zone:=TouchArea{mouse-cursor:pointer;clicked=>{root.hit();}}
+}
+component Choice inherits Rectangle {
+    width: 111px;
+    in property <string> label;in property <image> glyph;in property <bool> selected;
+    callback hit();
+    accessible-role:button;accessible-label:label;accessible-action-default=>{root.hit();}
+    background: selected ? Ink.tint : pointer-area.has-hover ? Ink.mute : Ink.bg;
+    border-radius:12px;border-width:1px;border-color:selected || key.has-focus ? Ink.accent : Ink.line;
+    VerticalLayout {alignment:center;spacing:6px;
+        Rectangle{height:22px;Image {x:(parent.width - 22px)/2;source:root.glyph;colorize:root.selected ? Ink.accent : Ink.sub;width:22px;height:22px;}}
+        Label {text:root.label;font-size:13px;font-weight:600;color:root.selected ? Ink.accent : Ink.text;horizontal-alignment:center;}
+    }
+    key:=FocusScope{key-pressed(event)=>{if(event.text==Key.Return||event.text==" "){root.hit();return accept;}return reject;}}
+    pointer-area:=TouchArea{mouse-cursor:pointer;clicked=>{root.hit();}}
+}
+component Switch inherits Rectangle {
+    in property <string> label;in property <image> glyph;in property <bool> show-icon;
+    in-out property <bool> checked;callback changed();
+    height:34px;
+    accessible-role:checkbox;accessible-label:label;accessible-checked:checked;
+    HorizontalLayout {spacing:10px;alignment:stretch;
+        if root.show-icon: Image{source:root.glyph;width:18px;height:18px;colorize:Ink.sub;}
+        Label{text:root.label;horizontal-stretch:1;}
+        Rectangle{width:36px;height:21px;border-radius:12px;background:root.checked ? Ink.accent : Ink.dark ? #555b67 : #ccd0d8;border-width:focus.has-focus ? 1px : 0px;border-color:Ink.text;
+            Rectangle{width:15px;height:15px;x:root.checked ? 18px : 3px;y:3px;border-radius:8px;background:#fff;animate x {duration:100ms;}}
+        }
+    }
+    focus:=FocusScope{key-pressed(e)=>{if(e.text==" "){root.checked=!root.checked;root.changed();return accept;}return reject;}}
+    TouchArea{mouse-cursor:pointer;clicked=>{root.checked=!root.checked;root.changed();}}
+}
+component Setting inherits HorizontalLayout{
+    in property <string> label;
+    spacing:8px;height:36px;
+    Label{text:root.label;width:145px;}
+    @children
+}
+export component RecorderTray inherits SystemTrayIcon {
+    in property <bool> pt;
+    in property <bool> active;
+    in property <bool> paused;
+    icon:@image-url("quark.svg");tooltip:"QuarkRec";
+    callback action(string);
+    Menu {
+        MenuItem {title:root.pt ? "Abrir QuarkRec" : "Open QuarkRec";activated=>{root.action("open");}}
+        MenuItem {title:root.active ? (root.pt?"Parar":"Stop") : (root.pt?"Gravar":"Record");activated=>{root.action("toggle");}}
+        MenuItem {title:root.paused ? (root.pt?"Retomar":"Resume") : (root.pt?"Pausar":"Pause");enabled:root.active;activated=>{root.action("pause");}}
+        MenuItem {title:root.pt ? "Sair" : "Quit";activated=>{root.action("quit");}}
+    }
+}
+export component Compact inherits Window {
+    in property <bool> pt;
+    in property <bool> paused;
+    in property <string> timer;
+    in property <string> size;
+    callback action(string);
+    title:"QuarkRec · REC";width:308px;height:58px;always-on-top:true;
+    background:#191b23;
+    HorizontalLayout{padding:10px;spacing:8px;
+        Rectangle{width:10px;height:10px;border-radius:5px;background:root.paused ? #e9ae45 : #ff574f;}
+        Text{color:white;font-size:15px;font-weight:600;text:root.timer;vertical-alignment:center;}
+        Text{color:#b9bec9;font-size:12px;text:root.size;vertical-alignment:center;}
+        Action{width:45px;label:root.paused ? "▶" : "Ⅱ";hit=>{root.action("pause");}}
+        Action{width:45px;label:"■";primary:true;hit=>{root.action("toggle");}}
+    }
+}
+export component MainWindow inherits Window {
+    title:"QuarkRec";
+    init => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
+    changed dark => { Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
+    icon:@image-url("quark.svg");
+    width:394px; height:root.page==0 ? (root.recover ? 512px : root.status!="" ? 474px : 444px) : 530px;
+    background:Ink.bg;
+    in-out property <int> page:0;
+    in-out property <bool> pt;
+    in-out property <bool> dark <=> Ink.dark;
+    in-out property <bool> mic;
+    in-out property <bool> sys;
+    in-out property <bool> cursor;
+    in-out property <bool> minimize;
+    in-out property <bool> notify;
+    in-out property <int> mode;
+    in-out property <int> source-index;
+    in-out property <int> fps;
+    in-out property <int> resolution;
+    in-out property <int> quality;
+    in-out property <int> encoder;
+    in-out property <int> countdown;
+    in-out property <string> shortcut;
+    in-out property <int> mic-index;
+    in-out property <float> mic-volume;
+    in-out property <float> sys-volume;
+    in-out property <string> new-name;
+    in-out property <int> item;
+    in-out property <string> crop-x:"0";
+    in-out property <string> crop-y:"0";
+    in-out property <string> crop-w:"640";
+    in-out property <string> crop-h:"360";
+    in property <[string]> sources;
+    in property <[string]> mics;
+    in property <[string]> files;
+    in property <string> folder;
+    in property <string> summary;
+    in property <string> timer;
+    in property <string> size;
+    in property <string> status;
+    in property <string> selected;
+    in property <string> details;
+    in property <string> rec-label;
+    in property <int> level;
+    in property <bool> active;
+    in property <bool> paused;
+    in property <bool> busy;
+    in property <bool> recover;
+    in property <bool> testing;
+    callback action(string);
+    VerticalLayout{
+        padding:21px;spacing:13px;
+        HorizontalLayout{height:32px;spacing:10px;
+            if root.page==0:Image{width:30px;height:30px;source:@image-url("quark.svg");}
+            if root.page!=0:Action{icon-only:true;label:"Back";glyph:@image-url("back.svg");width:35px;hit=>{root.action("back");}}
+            Label{font-size:19px;font-weight:600;horizontal-stretch:1;text:root.page==0 ? "QuarkRec" : root.page==1 ? (root.pt?"Preferências":"Settings") : root.page==3 ? (root.pt?"Região":"Region") : (root.pt?"Gravações":"Recordings");}
+            if root.page==0 && !root.busy: Action{icon-only:true;label:"Settings";glyph:@image-url("settings.svg");width:36px;hit=>{root.action("settings");}}
+            if root.page==2:Action{icon-only:true;label:"Folder";glyph:@image-url("folder.svg");width:36px;hit=>{root.action("folder");}}
+        }
+        if root.page==0 && !root.busy: VerticalLayout {spacing:10px;
+            HorizontalLayout{spacing:9px;height:75px;
+                Choice{selected:root.mode==0;label:root.pt?"Monitor":"Display";glyph:@image-url("display.svg");hit=>{root.mode=0;root.action("source");}}
+                Choice{selected:root.mode==1;label:root.pt?"Janela":"Window";glyph:@image-url("window.svg");hit=>{root.mode=1;root.action("source");}}
+                Choice{selected:root.mode==2;label:root.pt?"Região":"Region";glyph:@image-url("region.svg");hit=>{root.mode=2;root.action("source");root.page=3;}}
+            }
+            ComboBox{height:34px;model:root.sources;current-index<=>root.source-index;selected(v)=>{root.action("select");}}
+            Rectangle{height:1px;background:Ink.line;}
+            Switch{label:root.pt?"Microfone":"Microphone";glyph:@image-url("mic.svg");show-icon:true;checked<=>root.mic;changed=>{root.action("audio");}}
+            Switch{label:root.pt?"Áudio do sistema":"System audio";glyph:@image-url("speaker.svg");show-icon:true;checked<=>root.sys;changed=>{root.action("audio");}}
+            if root.testing:Rectangle{height:3px;background:Ink.mute;Rectangle{x:0;width:parent.width*root.level/100;background:#1d995f;}}
+            Rectangle{height:46px;border-radius:10px;background:record.has-hover ? #b92421 : #d63830;
+                accessible-role:button;accessible-label:root.pt?"Gravar":"Record";
+                accessible-action-default=>{root.action("toggle");}
+                HorizontalLayout{alignment:center;spacing:9px;
+                    Rectangle{width:12px;Rectangle{y:(parent.height - 12px)/2;width:12px;height:12px;background:#fff;border-radius:6px;}}
+                    Text{text:root.pt?"Gravar":"Record";vertical-alignment:center;font-size:15px;font-weight:600;color:white;}
+                }
+                record:=TouchArea{mouse-cursor:pointer;clicked=>{root.action("toggle");}}
+                FocusScope{key-pressed(e)=>{if(e.text==Key.Return||e.text==" "){root.action("toggle");return accept;}return reject;}}
+            }
+            HorizontalLayout{height:34px;spacing:12px;
+                Action{label:root.pt?"Gravações":"Recordings";width:110px;hit=>{root.action("library");}}
+                Label{horizontal-stretch:1;text:root.summary;color:Ink.sub;font-size:13px;horizontal-alignment:right;}
+            }
+        }
+        if root.page==0 && root.busy:VerticalLayout{alignment:center;spacing:20px;
+            Label{text:root.rec-label;horizontal-alignment:center;color:Ink.accent;font-weight:600;}
+            Label{text:root.timer;font-size:48px;font-weight:700;horizontal-alignment:center;}
+            Label{text:root.size;color:Ink.sub;horizontal-alignment:center;}
+            HorizontalLayout{spacing:10px;
+                if root.active:Action{label:root.paused?(root.pt?"Retomar":"Resume"):(root.pt?"Pausar":"Pause");hit=>{root.action("pause");}}
+                Action{label:root.active?(root.pt?"Parar":"Stop"):(root.pt?"Cancelar":"Cancel");primary:true;hit=>{root.action("toggle");}}
+            }
+        }
+        if root.page==1: ScrollView{
+            VerticalLayout{spacing:7px;padding-right:12px;
+                Setting{label:root.pt?"Idioma":"Language";ComboBox{model:["English","Português"];current-index:root.pt?1:0;selected(val)=>{root.pt=val=="Português";}}}
+                Switch{checked<=>root.dark;label:root.pt?"Tema escuro":"Dark mode";}
+                Setting{label:root.pt?"Resolução":"Resolution";ComboBox{model:["Original","2160p","1440p","1080p","720p"];current-index<=>root.resolution;}}
+                Setting{label:"FPS";ComboBox{model:["15","24","30","60"];current-index<=>root.fps;}}
+                Setting{label:root.pt?"Qualidade":"Quality";ComboBox{model:root.pt?["Compacta","Equilibrada","Máxima"]:["Small","Balanced","Best"];current-index<=>root.quality;}}
+                Setting{label:"Encoder";ComboBox{model:["Auto","Hardware","Software"];current-index<=>root.encoder;}}
+                Setting{label:root.pt?"Contagem":"Countdown";ComboBox{model:["0 s","3 s","5 s","10 s"];current-index<=>root.countdown;}}
+                Switch{checked<=>root.cursor;label:root.pt?"Mostrar cursor":"Include cursor";}
+                Setting{label:root.pt?"Microfone":"Microphone";ComboBox{model:root.mics;current-index<=>root.mic-index;}}
+                Setting{label:root.pt?"Volume do mic":"Mic level";Slider{maximum:100;value<=>root.mic-volume;}}
+                Setting{label:root.pt?"Som do sistema":"System level";Slider{maximum:100;value<=>root.sys-volume;}}
+                Setting{label:root.pt?"Atalho global":"Global shortcut";LineEdit{text<=>root.shortcut;}}
+                Switch{checked<=>root.minimize;label:root.pt?"Recolher ao gravar":"Minimize while recording";}
+                Switch{checked<=>root.notify;label:root.pt?"Mostrar ao terminar":"Show after recording";}
+                Label{height:24px;text:root.folder;font-size:12px;color:Ink.sub;}
+                Action{label:root.pt?"Escolher pasta":"Choose save folder";hit=>{root.action("choose");}}
+                Action{label:root.pt?"Buscar atualizações":"Check for updates";hit=>{root.action("updates");}}
+                AboutSlint{}
+            }
+        }
+        if root.page==1:Action{primary:true;label:root.pt?"Salvar":"Save settings";hit=>{root.action("back");}}
+        if root.page==2:VerticalLayout{spacing:9px;
+            if root.files.length==0: Label{text:root.pt?"Sua primeira gravação aparecerá aqui.":"Your recordings will appear here.";color:Ink.sub;horizontal-alignment:center;}
+            if root.files.length>0:ScrollView{VerticalLayout{alignment:start;spacing:4px;padding-right:10px;
+                for file[i] in root.files: Action{height:36px;label:file;selected:root.item==i;hit=>{root.item=i;root.action("item");}}
+            }}
+            if root.files.length>0:VerticalLayout{spacing:6px;
+                Label{height:21px;font-weight:600;text:root.selected;}
+                Label{height:20px;text:root.details;font-size:12px;color:Ink.sub;}
+                HorizontalLayout{spacing:6px;LineEdit{text<=>root.new-name;}Action{width:98px;label:root.pt?"Renomear":"Rename";hit=>{root.action("rename");}}}
+                HorizontalLayout{spacing:6px;Action{primary:true;label:root.pt?"Reproduzir":"Play";hit=>{root.action("play");}}Action{label:root.pt?"Copiar":"Copy";hit=>{root.action("copy");}}Action{label:root.pt?"Lixeira":"Trash";hit=>{root.action("trash");}}}
+                HorizontalLayout{spacing:6px;Action{label:"GIF";hit=>{root.action("gif");}}Action{label:"WebM";hit=>{root.action("webm");}}Action{label:"MP4";hit=>{root.action("mp4");}}}
+            }
+        }
+        if root.page==3:VerticalLayout{spacing:12px;
+            Label{height:30px;text:root.pt?"Medidas em pixels do monitor escolhido":"Pixels relative to the selected display";color:Ink.sub;}
+            ComboBox{height:34px;model:root.sources;current-index<=>root.source-index;selected(v)=>{root.action("select");}}
+            Setting{label:"X";LineEdit{text<=>root.crop-x;input-type:number;}}
+            Setting{label:"Y";LineEdit{text<=>root.crop-y;input-type:number;}}
+            Setting{label:root.pt?"Largura":"Width";LineEdit{text<=>root.crop-w;input-type:number;}}
+            Setting{label:root.pt?"Altura":"Height";LineEdit{text<=>root.crop-h;input-type:number;}}
+            Action{label:root.pt?"Selecionar com o mouse":"Drag to select";hit=>{root.action("drag");}}
+            Action{primary:true;label:root.pt?"Usar região":"Use region";hit=>{root.action("back");}}
+        }
+        if root.recover && !root.busy:Action{label:root.pt?"Recuperar gravação interrompida":"Recover interrupted recording";hit=>{root.action("recover");}}
+        Label{height:root.status==""?0px:32px;font-size:12px;color:Ink.sub;text:root.status;wrap:word-wrap;}
+    }
+}
+export component Selector inherits Window {
+    title:"QuarkRec · Region";background:#12162755;no-frame:true;always-on-top:true;
+    callback chosen(float,float,float,float);
+    callback cancel();
+    in property <string> tip;
+    property <length> start-x;
+    property <length> start-y;
+    property <length> end-x;
+    property <length> end-y;
+    forward-focus:keys;
+    keys:=FocusScope{key-pressed(event)=>{if(event.text==Key.Escape){root.cancel();return accept;}return reject;}}
+    Rectangle{background:#171920;width:330px;height:42px;y:20px;border-radius:10px;
+        Text{text:root.tip;color:white;font-size:13px;horizontal-alignment:center;vertical-alignment:center;}
+    }
+    Rectangle{
+        x:min(root.start-x,root.end-x);y:min(root.start-y,root.end-y);
+        width:abs(root.end-x - root.start-x);height:abs(root.end-y - root.start-y);
+        background:#ffffff18;border-color:#ff6655;border-width:2px;
+    }
+    drag:=TouchArea{
+        mouse-cursor:crosshair;
+        pointer-event(e)=>{
+            if(e.kind==PointerEventKind.down){
+                root.start-x=self.mouse-x;root.start-y=self.mouse-y;root.end-x=self.mouse-x;root.end-y=self.mouse-y;
+            }
+            if(e.kind==PointerEventKind.up){
+                root.chosen(min(root.start-x,root.end-x)/root.width,min(root.start-y,root.end-y)/root.height,abs(root.end-x - root.start-x)/root.width,abs(root.end-y - root.start-y)/root.height);
+            }
+        }
+        moved=>{if(self.pressed){root.end-x=min(root.width,max(0px,self.mouse-x));root.end-y=min(root.height,max(0px,self.mouse-y));}}
+    }
+}

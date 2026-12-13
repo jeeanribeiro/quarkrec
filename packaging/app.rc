@@ -1,0 +1,22 @@
+1 ICON "quarkrec.ico"
+1 VERSIONINFO
+FILEVERSION 2,0,0,1
+PRODUCTVERSION 2,0,0,1
+FILETYPE 1
+BEGIN
+ BLOCK "StringFileInfo"
+ BEGIN
+  BLOCK "040904B0"
+  BEGIN
+   VALUE "FileDescription", "QuarkRec Screen Recorder"
+   VALUE "CompanyName", "Jean Ribeiro"
+   VALUE "FileVersion", "2.0.0-alpha.1"
+   VALUE "ProductName", "QuarkRec"
+   VALUE "ProductVersion", "2.0.0-alpha.1"
+  END
+ END
+ BLOCK "VarFileInfo"
+ BEGIN
+  VALUE "Translation", 0x0409, 1200
+ END
+END

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=QuarkRec
+Comment=Record a screen, window or region
+Exec=quarkrec
+Icon=dev.jeanribeiro.QuarkRec
+Type=Application
+Terminal=false
+Categories=AudioVideo;Recorder;Video;
+StartupWMClass=quarkrec

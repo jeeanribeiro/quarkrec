@@ -1,9 +1,10 @@
-### What does this PR do?
+### What changed?
 
-<!-- A short summary of the change and the motivation behind it. -->
+### How did you test it?
 
-### Checklist
+- [ ] Ran `cargo fmt --all --check` and `cargo test --workspace --locked`.
+- [ ] Listed the operating system, capture source and encoder used for any media checks.
+- [ ] Verified that the original recording survives errors.
+- [ ] Updated documentation where behavior changed.
 
-- [ ] `pnpm lint && pnpm typecheck && pnpm test` pass locally
-- [ ] `pnpm build && pnpm test:e2e` pass locally
-- [ ] Docs updated if behavior changed
+Use synthetic or redacted recordings for public examples.

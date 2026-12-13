@@ -1,51 +1,21 @@
-# Releasing
+# Packaging QuarkRec
 
-Releases are built by CI for all three platforms and attached to a GitHub
-Release. Auto-update is wired to those releases via electron-updater.
+Build with `cargo build --locked --release -p quarkrec`. Outputs go to `packaging/out`. The manual package workflow builds artifacts with read-only permissions. It does not create tags or publish releases.
 
-## Cutting a release
+| Target | Command |
+| --- | --- |
+| Windows x64 | `./packaging/windows.ps1` with NSIS installed |
+| Ubuntu 24.04 x64 | `bash packaging/linux.sh` |
+| Flatpak | Install the Freedesktop 25.08 SDK, Platform and rust-stable SDK extension, then run `bash packaging/flatpak.sh` |
+| Universal macOS | Build on Apple silicon. Add the x86_64-apple-darwin Rust target, build the same release with `--target x86_64-apple-darwin`, then run `bash packaging/macos.sh` |
 
-1. Bump `version` in `package.json` and commit.
-2. Tag and push:
+The Flatpak manifest uses the runtime's media plugins. Verify availability of PipeWire, H.264 and AAC in a clean installation before offering it. Test sandbox access to the video directory, clipboard, trash and file manager. Native Linux packages declare external GStreamer plugins. Additional installed size depends on the host. The macOS script uses ad hoc signing. Distribution certificates and notarization are separate work.
 
-   ```sh
-   git tag -a v1.2.3 -m "v1.2.3"
-   git push origin main v1.2.3
-   ```
+## Release gate
 
-3. Create the GitHub Release for the tag with release notes
-   (`gh release create v1.2.3 --title "v1.2.3" --notes ...`).
-4. The `Release` workflow builds on macOS, Windows and Linux and attaches:
-   - `*-mac-*.dmg` + `*-mac-*.zip` and `latest-mac.yml`
-   - `*-win-*.exe` (NSIS) and `latest.yml`
-   - `*-linux-*.AppImage` + `.deb` and `latest-linux.yml`
+1. Verify the native jobs, the [hardware matrix and soak checks](docs/validation.md). Retest older operating systems and fresh installations. Confirm coexistence with v1.
+2. Review licensing and package dependencies, sign where applicable and validate the resulting packages. Update Cargo, installer and platform version fields together. Test recovery after forced termination on each platform.
+3. Build a source archive from the exact release commit. Regenerate SHA-256 manifests after signing. Keep the v1 release intact.
+4. Stage `v2.0.0-beta.1` as one prerelease after every platform passes. Verify assets and download links before publishing the product page. Promote to `v2.0.0` only after investigating beta regressions.
 
-   The `latest*.yml` files are the electron-updater feeds — do not delete them.
-
-## Auto-update behavior (unsigned builds)
-
-The app checks GitHub Releases on startup (`checkForUpdatesAndNotify`).
-Because these are unsigned community builds, expectations differ per OS:
-
-| OS               | Auto-update               | Caveat                                                                                                                                                         |
-| ---------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Windows          | Works                     | SmartScreen warns on first install of a new version                                                                                                            |
-| Linux (AppImage) | Works                     | The AppImage replaces itself in place                                                                                                                          |
-| macOS            | **Requires code signing** | electron-updater refuses to update unsigned apps on macOS; users update manually. Gatekeeper also requires right-click → Open (or `xattr -cr`) on first launch |
-
-## Local packaging
-
-```sh
-pnpm package             # build + electron-builder for the current OS
-```
-
-Output lands in `release/<version>/`.
-
-## One-time setup for signed builds (future)
-
-- **macOS**: add `CSC_LINK` / `CSC_KEY_PASSWORD` secrets (Developer ID
-  certificate) and remove `identity: null` from `electron-builder.yml`, plus
-  notarization credentials (`APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`,
-  `APPLE_TEAM_ID`).
-- **Windows**: add an Authenticode certificate (`CSC_LINK`, or Azure Trusted
-  Signing config) to remove the SmartScreen warning.
+The alpha is unsigned and has no published v2 downloads.

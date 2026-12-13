@@ -1,129 +1,63 @@
-# Screen Recorder
+# QuarkRec
 
-Small, secure screen recorder for macOS, Windows, and Linux — source picker with live thumbnails, mp4/gif export with real ffmpeg, tray control, and auto-updates.
+A tiny screen recorder that just works. Free, offline, and open source.
 
-[![CI](https://github.com/jeeanribeiro/electron-screen-recorder/actions/workflows/ci.yml/badge.svg)](https://github.com/jeeanribeiro/electron-screen-recorder/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/jeeanribeiro/electron-screen-recorder)](https://github.com/jeeanribeiro/electron-screen-recorder/releases/latest)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+**2.0.0-alpha.1** is the Rust rewrite of Screen Recorder. It is a development preview. Use disposable clips while testing and keep another copy of important material. The [Electron 1.0 release](https://github.com/jeeanribeiro/electron-screen-recorder/releases/tag/v1.0.0) and its installers remain available.
 
-![Source picker with live thumbnails](docs/assets/source-picker.png)
+<p><img src="docs/app/light.png" alt="QuarkRec in light mode" width="330"> <img src="docs/app/dark.png" alt="QuarkRec in dark mode" width="330"></p>
 
-## Download
+Choose a display, window or region. Enable the microphone and desktop sound separately. Press **Record** or use Ctrl+Shift+R (Command+Shift+R on macOS). Pause and resume from the recorder or the tray where supported. Stop to open the library. The app never uploads recordings, checks for updates in the background, or requires an account.
 
-[![Windows](https://img.shields.io/badge/Windows-NSIS%20installer-0078d4?logo=gitforwindows&logoColor=white)](https://github.com/jeeanribeiro/electron-screen-recorder/releases/latest)
-[![macOS](https://img.shields.io/badge/macOS-dmg%20%2B%20zip-111?logo=apple&logoColor=white)](https://github.com/jeeanribeiro/electron-screen-recorder/releases/latest)
-[![Linux](https://img.shields.io/badge/Linux-AppImage%20%2B%20deb-e95420?logo=linux&logoColor=white)](https://github.com/jeeanribeiro/electron-screen-recorder/releases/latest)
+- Defaults to a 1080p ceiling, 30 fps, balanced quality and silent video. The capture keeps the source aspect ratio.
+- English and Brazilian Portuguese, light and dark themes, cursor toggle, countdown, device and volume controls, output folder and keyboard shortcut.
+- Local H.264 MP4 with optional 48 kHz AAC. The library can open, copy, rename or send a clip to the trash. GIF, WebM and manual MP4 conversion require a separate FFmpeg installation on PATH.
+- Interrupted recordings appear in the recovery prompt. Recovery makes a copy from complete MP4 fragments and preserves the partial file. Very short recordings can have no playable fragments.
 
-Grab the installer for your OS from the [latest release](https://github.com/jeeanribeiro/electron-screen-recorder/releases/latest). Builds are unsigned community builds: macOS needs right-click → Open on first launch, Windows shows a SmartScreen prompt. Details in [RELEASING.md](RELEASING.md).
+## Platform status
 
-## Features
+| Target | Capture and encoding | Validation so far |
+| --- | --- | --- |
+| Windows 10 22H2 / 11 x64 | Windows Graphics Capture, D3D11, Media Foundation, WASAPI | Windows 11 self-capture, crop, recovery and synthetic audio tested |
+| Linux x64 | GStreamer with X11 or XDG Desktop Portal and PipeWire | Ubuntu 24.04 X11 tested under Xvfb. Wayland, hardware encoders and Flatpak pending |
+| macOS 13+ | ScreenCaptureKit, AVFoundation, VideoToolbox | Swift bridge syntax checked. Native builds, permissions and both CPU architectures pending |
 
-- **Source picker with live thumbnails** — every screen and window, refreshed while you choose, with app icons and a screens/windows filter.
-- **Real recording controls** — pause/resume, elapsed timer, live size estimate, global shortcut (`Ctrl/Cmd+Shift+R`), and tray start/stop.
-- **Audio** — microphone toggle, plus system audio via OS loopback where the platform supports it (matrix below). Mic + system audio are mixed into a single track through an `AudioContext`.
-- **WebM instantly, mp4/gif for sharing** — recordings are saved as WebM with zero re-encode; one click converts to H.264 mp4 or palette-optimized GIF with a real progress bar (ffmpeg via [`ffmpeg-static`](https://github.com/eugeneware/ffmpeg-static), progress streamed over IPC).
-- **Recordings library** — ffmpeg-generated thumbnails, duration/size/source metadata, reveal-in-folder, save-a-copy, and trash (never hard-delete).
-- **Auto-updates** — electron-updater wired to GitHub Releases (per-OS caveats for unsigned builds documented in [RELEASING.md](RELEASING.md)).
+The beta is gated on [real-device validation](docs/validation.md). A successful build alone does not qualify a platform for release.
 
-| Recording                                        | Library                                        |
-| ------------------------------------------------ | ---------------------------------------------- |
-| ![Recording controls](docs/assets/recording.png) | ![Recordings library](docs/assets/library.png) |
+## Build
 
-## Security architecture
+Use a current stable Rust toolchain with Cargo and the platform SDK. The workspace uses Rust 2024 and Slint with Winit and the software renderer. The native app has no Electron or Node runtime.
 
-Most Electron screen-recorder samples run with `nodeIntegration: true` and a preload that pokes functions onto `window`. This app is built the other way around:
+**Windows** needs the MSVC x64 toolchain, Windows 10 or 11 SDK, and Media Foundation. Windows N editions need the Media Feature Pack. For an installer, install NSIS.
 
-- **`contextIsolation: true` + `sandbox: true`, `nodeIntegration: false`** — the renderer is a plain web page with zero Node access. The Playwright smoke test asserts that `require`, `process`, and `Buffer` do not exist in the renderer.
-- **One typed IPC contract** — [`src/shared/ipc.ts`](src/shared/ipc.ts) declares every channel with its payload and response types. The main process implements `IpcInvokeMap`; the sandboxed preload exposes a matching [`RendererApi`](src/shared/api.ts) via `contextBridge`. A handler or call that drifts from the contract fails to compile.
-- **Capture is brokered, never exposed** — the renderer sees serialized source snapshots (name + thumbnail data URL). Picking one registers a _one-shot_ selection in the main process; `getDisplayMedia()` is resolved by a `setDisplayMediaRequestHandler` that attaches the matching source. Source ids never grant capture by themselves.
-- **Strict CSP** — `default-src 'self'`, no remote code, no `eval`, media limited to `blob:`. The dev server only widens `connect-src` for HMR.
-- **Locked-down session** — permission handlers allow exactly `media` and `display-capture`; every `window.open` and navigation is denied (https links go to the system browser).
-- **Defensive IPC inputs** — recording ids from the renderer are validated against the library directory (no traversal), settings are normalized field-by-field, deletes go to the OS trash.
+**macOS** needs Xcode with the macOS SDK, command line tools and Swift. Set `MACOSX_DEPLOYMENT_TARGET=13.0`. Grant screen recording and microphone access in System Settings when needed.
 
-## System audio support
-
-| OS      | System audio | Notes                                                                                                    |
-| ------- | ------------ | -------------------------------------------------------------------------------------------------------- |
-| Windows | ✅           | OS loopback capture, no extra software                                                                   |
-| macOS   | ❌           | Not available to unsigned apps without a virtual audio driver (e.g. BlackHole); microphone capture works |
-| Linux   | ❌           | Depends on PipeWire/PulseAudio setup; not reliable enough to advertise — microphone capture works        |
-
-The app detects this at runtime and disables the toggle rather than failing silently.
-
-## Quickstart (from source)
+**Ubuntu 24.04** needs the following packages for building and testing.
 
 ```sh
-git clone https://github.com/jeeanribeiro/electron-screen-recorder.git
-cd electron-screen-recorder
-pnpm install
-pnpm dev
+sudo apt-get install build-essential pkg-config libfontconfig1-dev libgstreamer1.0-dev \
+  libxkbcommon-dev libx11-dev libwayland-dev libdbus-1-dev libxdo-dev \
+  libgtk-3-dev libayatana-appindicator3-dev libasound2-dev \
+  gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
+  gstreamer1.0-plugins-ugly gstreamer1.0-libav gstreamer1.0-x gstreamer1.0-pulseaudio \
+  gstreamer1.0-pipewire xdg-desktop-portal xvfb xauth ffmpeg
 ```
 
-Node 24+ and pnpm 10 (`corepack enable`).
+For Wayland, use the portal backend for your compositor and a running PipeWire session. The system chooses the source. Region coordinates are relative to that source. Shortcut support depends on the portal. Some desktops need an extension to show tray icons.
 
-## Architecture
-
-```mermaid
-flowchart LR
-  subgraph Renderer["Renderer (sandboxed, zero Node)"]
-    UI["Vue 3 UI<br/>picker · controls · library"]
-    MR["MediaRecorder<br/>timeslice chunks"]
-  end
-  subgraph Preload["Preload (contextBridge)"]
-    API["window.api<br/>typed RendererApi"]
-  end
-  subgraph Main["Main process"]
-    IPC["ipcMain handlers<br/>typed IpcInvokeMap"]
-    DC["desktopCapturer<br/>+ display-media handler"]
-    LIB["Recordings library<br/>sidecars · thumbnails"]
-    FF["ffmpeg-static<br/>mp4 / gif / thumbs"]
-    TRAY["Tray + global shortcut"]
-    UPD["electron-updater"]
-  end
-  UI <--> API
-  API <--> IPC
-  IPC --> DC
-  IPC --> LIB
-  LIB --> FF
-  FF -- "progress events" --> API
-  TRAY -- "toggle event" --> API
-  MR -- "webm chunks" --> UI
-  DC -- "getDisplayMedia stream" --> MR
+```sh
+cargo test --workspace --locked
+cargo build --release --locked -p quarkrec
+cargo run --release --locked -p quarkrec
 ```
 
-The shared contract in `src/shared/` is the only thing all three layers import — channel names, payload types, ffmpeg argument builders, and settings validation live there, framework-free and unit-tested.
+See [packaging](RELEASING.md) and [contributor notes](CONTRIBUTING.md).
 
-### Why Electron (and not Tauri)?
+## Data and compatibility
 
-This app _is_ the Chromium capture stack: `desktopCapturer`, `getDisplayMedia`, `MediaRecorder`, and OS loopback audio are first-class in Electron and portable across all three desktop platforms. A Tauri port was considered and rejected — screen capture there means reimplementing per-OS capture and encoding natively, which is exactly the wheel this project doesn't want to reinvent. The trade-off (bundle size) is real; the capture reliability is worth it.
+QuarkRec keeps its own `QuarkRec/settings.json` under the OS configuration directory. On first launch it looks for compatible legacy settings, including frame rate, audio sources and the save directory. Recordings default to the system video folder under `Screen Recordings`. Existing WebM, MP4, GIF and `.screenrec` metadata are read in place. No batch conversion runs. The original app sources are in [legacy/electron](legacy/electron) and are outside the Cargo build.
 
-## Development
-
-| Command                        | What it does                                               |
-| ------------------------------ | ---------------------------------------------------------- |
-| `pnpm dev`                     | electron-vite dev server + Electron with HMR               |
-| `pnpm lint` / `pnpm typecheck` | ESLint flat config / `tsc` + `vue-tsc` strict              |
-| `pnpm test`                    | Vitest unit tests (shared contract, ffmpeg args, settings) |
-| `pnpm build && pnpm test:e2e`  | Playwright smoke test against the real built app           |
-| `pnpm package`                 | electron-builder installers for the current OS             |
-| `pnpm icons`                   | regenerate the programmatic icon set (zero image deps)     |
-| `pnpm screens`                 | re-capture README screenshots with Playwright              |
-
-## Roadmap
-
-- Area/region capture
-- Webcam overlay bubble
-- Configurable shortcut
-- Per-recording rename in the library
-
-## Contributing
-
-Issues and PRs welcome — see [CONTRIBUTING.md](CONTRIBUTING.md). Please keep the renderer sandboxed; new IPC goes through the typed contract.
+During a take, `*.partial.mp4` and `*.journal` files are expected. Keep them together after a failure. Never delete a partial file until the recovered clip has been checked. An original partial may remain after recovery.
 
 ## License
 
-[MIT](LICENSE) © Jean Ribeiro
-
-## Credits
-
-Originally scaffolded from the [electron-vite-vue](https://github.com/electron-vite/electron-vite-vue) template by [草鞋没号](https://github.com/caoxiemeihao) — the current architecture has since been rebuilt on [electron-vite](https://electron-vite.org/).
+QuarkRec's own code is [MIT licensed](LICENSE). The UI is built with [Slint](https://slint.dev) and includes its AboutSlint attribution in Settings. Third-party crates, codecs, media frameworks and optional tools retain their respective licenses.

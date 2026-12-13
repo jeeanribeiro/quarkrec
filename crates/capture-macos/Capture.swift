@@ -16,9 +16,29 @@ final class Engine:NSObject,SCStreamOutput,SCStreamDelegate,AVCaptureAudioDataOu
     var video:AVAssetWriterInput?
     var sound:AVAssetWriterInput?
     var first:CMTime?
-    var previous:CMTime?
     var offset=CMTime.zero
-    var resume=false
+    var pauseStart:CMTime?
+    var frameDuration=CMTime(value:1,timescale:30)
+    // ScreenCaptureKit timestamps and the host clock are monotonic. A static
+    // window can stop delivering video frames while sound continues.
+    func hostTime() -> CMTime { CMClockGetTime(CMClockGetHostTimeClock()) }
+    func updateClock(_ state:Int32) {
+        guard let origin=first else{return}
+        let now=hostTime()
+        if state==1 {
+            if !paused {pauseStart=now;paused=true}
+            return
+        }
+        if let start=pauseStart {
+            offset=offset+(now-start)
+            pauseStart=nil;paused=false
+            mic.removeAll(keepingCapacity:true);system.removeAll(keepingCapacity:true)
+        }
+        let elapsed=now-origin-offset
+        // Hold a little input for callback jitter and consume the rest at stop.
+        let until=state==2 ? elapsed : elapsed-CMTime(value:60,timescale:1000)
+        if until.isNumeric && until.seconds>=0 {mix(until:until)}
+    }
     var paused=false
     var issue:Error?
     var samples:Int64=0
@@ -81,14 +101,16 @@ final class Engine:NSObject,SCStreamOutput,SCStreamDelegate,AVCaptureAudioDataOu
         if type == .audio {receiveAudio(b,false);return}
         guard type == .screen,let v=video,v.isReadyForMoreMediaData,b.imageBuffer != nil else{return}
         let pts=b.presentationTimeStamp
-        if first==nil{first=pts}
-        if resume,let prev=previous {offset=offset+pts-prev-CMTime(value:1,timescale:30);resume=false}
+        if first==nil {
+            first=pts
+            mic.removeAll(keepingCapacity:true);system.removeAll(keepingCapacity:true)
+        }
         let t=pts-first!-offset
-        previous=pts
-        var timing=CMSampleTimingInfo(duration:b.duration,presentationTimeStamp:t,decodeTimeStamp:.invalid)
+        guard t.isNumeric,t.seconds>=0 else{return}
+        var timing=CMSampleTimingInfo(duration:frameDuration,presentationTimeStamp:t,decodeTimeStamp:.invalid)
         var copy:CMSampleBuffer?
-        guard CMSampleBufferCreateCopyWithNewTiming(allocator:kCFAllocatorDefault,sampleBuffer:b,sampleTimingEntryCount:1,sampleTimingArray:&timing,sampleBufferOut:&copy)==noErr,let sample=copy,v.append(sample) else{issue=writer?.error ?? fail("Video write failed");return}
-        entered=true;mix(until:t)
+        guard CMSampleBufferCreateCopyWithNewTiming(allocator:kCFAllocatorDefault,sampleBuffer:b,sampleTimingEntryCount:1,sampleTimingArray:&timing,sampleBufferOut:&copy)==noErr,let sample=copy,v.append(sample) else{issue=fail("Video write failed. "+(writer?.error?.localizedDescription ?? ""));return}
+        entered=true
     }
 }
 func execute(_ v:Obj,_ ctx:UnsafeRawPointer,_ cb:@escaping Poll) async throws -> String{
@@ -99,8 +121,30 @@ func execute(_ v:Obj,_ ctx:UnsafeRawPointer,_ cb:@escaping Poll) async throws ->
  let useMic=settings["microphone"] as? Bool ?? false
  if useMic{try await e.attachMic(settings["microphoneDevice"] as? String ?? "")}
  defer{if useMic{e.micSession.stopRunning()}}
- if op=="meter"{while cb(ctx,100+e.q.sync{e.level}) != 2 {try await Task.sleep(nanoseconds:80000000)};return ""}
- let content=try await SCShareableContent.excludingDesktopWindows(true,onScreenWindowsOnly:true)
+ if op=="meter" && useMic {
+    while cb(ctx,100+e.q.sync{e.level}) != 2 {try await Task.sleep(nanoseconds:80000000)}
+    return ""
+ }
+ let content:SCShareableContent
+ do {content=try await SCShareableContent.excludingDesktopWindows(true,onScreenWindowsOnly:true)}
+ catch {throw fail("Check System Settings → Privacy & Security → Screen Recording. "+error.localizedDescription)}
+ if op=="meter" {
+    guard let d=content.displays.first else{throw fail("No display available for desktop audio")}
+    let filter=SCContentFilter(display:d,excludingWindows:[])
+    let cfg=SCStreamConfiguration()
+    cfg.width=16;cfg.height=16
+    cfg.capturesAudio=true;cfg.excludesCurrentProcessAudio=true
+    cfg.sampleRate=48000;cfg.channelCount=2
+    let stream=SCStream(filter:filter,configuration:cfg,delegate:e)
+    try stream.addStreamOutput(e,type:.audio,sampleHandlerQueue:e.q)
+    try await stream.startCapture()
+    while cb(ctx,100+e.q.sync{e.level}) != 2 && e.q.sync(execute:{e.issue==nil}) {
+        try await Task.sleep(nanoseconds:80000000)
+    }
+    try? await stream.stopCapture()
+    if let issue=e.q.sync(execute:{e.issue}) {throw issue}
+    return ""
+ }
  if op=="list" {
     if v["window"] as! Bool {return try json(content.windows.filter{$0.owningApplication?.processID != getpid() && $0.windowLayer==0 && $0.frame.width>15 && $0.frame.height>15}.map{w->Obj in ["name":w.title ?? w.owningApplication?.applicationName ?? "Window","id":w.windowID,"window":true,"width":Int(w.frame.width),"height":Int(w.frame.height)]})}
     return try json(content.displays.enumerated().map{i,d->Obj in ["name":"Display \(i+1) · \(d.width) × \(d.height)","id":d.displayID,"width":d.width,"height":d.height,"window":false]})
@@ -119,6 +163,7 @@ func execute(_ v:Obj,_ ctx:UnsafeRawPointer,_ cb:@escaping Poll) async throws ->
  let crop=v["crop"] as! [String:Int]
  if !(src["window"] as! Bool) {cfg.sourceRect=CGRect(x:crop["x"]!,y:crop["y"]!,width:crop["width"]!,height:crop["height"]!)}
  cfg.minimumFrameInterval=CMTime(value:1,timescale:Int32(fps));cfg.queueDepth=4;cfg.showsCursor=settings["cursor"] as! Bool
+ e.frameDuration=cfg.minimumFrameInterval
  cfg.pixelFormat=kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
  cfg.capturesAudio=settings["systemAudio"] as! Bool;cfg.excludesCurrentProcessAudio=true;cfg.sampleRate=48000;cfg.channelCount=2
  let writer=try AVAssetWriter(outputURL:URL(fileURLWithPath:v["path"] as! String),fileType:.mp4)
@@ -144,7 +189,7 @@ func execute(_ v:Obj,_ ctx:UnsafeRawPointer,_ cb:@escaping Poll) async throws ->
    let state=e.q.sync{()->Int32 in
      _=cb(ctx,100+e.level)
      let now=cb(ctx,e.entered ? 1:0)
-     if now==1{e.paused=true}else if e.paused{e.paused=false;e.resume=true;e.mic.removeAll();e.system.removeAll()}
+     e.updateClock(now)
      if !e.entered && Date().timeIntervalSince(start)>12{e.issue=fail("No video frames")}
      return e.issue==nil ? now : 2
    }
@@ -152,9 +197,15 @@ func execute(_ v:Obj,_ ctx:UnsafeRawPointer,_ cb:@escaping Poll) async throws ->
    try await Task.sleep(nanoseconds:20000000)
  }
  try? await stream.stopCapture()
- e.q.sync{video.markAsFinished();e.sound?.markAsFinished();e.video=nil;e.sound=nil}
+ e.q.sync{
+    if let first=e.first, e.entered {
+       let end=(e.pauseStart ?? e.hostTime())-first-e.offset
+       if end.isNumeric && end.seconds>0 {writer.endSession(atSourceTime:end)}
+    }
+    video.markAsFinished();e.sound?.markAsFinished();e.video=nil;e.sound=nil
+ }
  await writer.finishWriting()
- if let err=writer.error ?? e.issue{throw err}
+ if let err=e.q.sync(execute:{e.issue}) ?? writer.error {throw err}
  return ""
 }
 @_cdecl("qr_call") public func bridge(_ input:UnsafePointer<CChar>,_ ctx:UnsafeRawPointer,_ cb:@escaping @convention(c)(UnsafeRawPointer,Int32)->Int32)->UnsafeMutablePointer<CChar>?{
@@ -164,4 +215,3 @@ func execute(_ v:Obj,_ ctx:UnsafeRawPointer,_ cb:@escaping Poll) async throws ->
  sem.wait();return strdup(result)
 }
 @_cdecl("qr_free") public func releaseString(_ p:UnsafeMutablePointer<CChar>){free(p)}
-

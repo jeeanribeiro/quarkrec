@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libgstreamer1.0-dev libxdo-dev libxkbcommon-dev libwayland-dev libdbus-1-dev libasound2-dev libgtk-3-dev libayatana-appindicator3-dev
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig1-dev libgstreamer1.0-dev libxdo-dev libxkbcommon-dev libwayland-dev libdbus-1-dev libasound2-dev libgtk-3-dev libayatana-appindicator3-dev
       - uses: Swatinem/rust-cache@v2
       - run: cargo test --locked --workspace
       - run: cargo build --release --locked -p quarkrec
@@ -30,10 +30,29 @@ jobs:
           cargo build --release --locked -p quarkrec --target x86_64-apple-darwin
           bash packaging/macos.sh
       - if: runner.os == 'Linux'
-        run: bash packaging/linux.sh
+        run: |
+          bash packaging/linux.sh
+          git archive --format=zip --prefix=QuarkRec/ -o packaging/out/QuarkRec-source.zip HEAD
+          (cd packaging/out && sha256sum *.zip >> SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
           name: QuarkRec-${{ runner.os }}
           path: packaging/out/*
           if-no-files-found: error
 
+  flatpak:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder
+          flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y flathub org.freedesktop.Platform//25.08 org.freedesktop.Sdk//25.08 org.freedesktop.Sdk.Extension.rust-stable//25.08
+          bash packaging/flatpak.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QuarkRec-Flatpak
+          path: packaging/out/*
+          if-no-files-found: error

@@ -1,0 +1,30 @@
+app-id: dev.jeanribeiro.QuarkRec
+runtime: org.freedesktop.Platform
+runtime-version: '25.08'
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: quarkrec
+finish-args:
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=dri
+  - --filesystem=xdg-videos:create
+  - --talk-name=org.kde.StatusNotifierWatcher
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  env:
+    CARGO_HOME: /run/build/quarkrec/cargo
+    CARGO_NET_OFFLINE: 'true'
+modules:
+  - name: quarkrec
+    buildsystem: simple
+    build-commands:
+      - cargo build --offline --locked --release -p quarkrec
+      - install -Dm755 target/release/quarkrec /app/bin/quarkrec
+      - install -Dm644 packaging/QuarkRec.desktop /app/share/applications/dev.jeanribeiro.QuarkRec.desktop
+      - install -Dm644 crates/ui/src/quark.svg /app/share/icons/hicolor/scalable/apps/dev.jeanribeiro.QuarkRec.svg
+    sources:
+      - type: dir
+        path: source

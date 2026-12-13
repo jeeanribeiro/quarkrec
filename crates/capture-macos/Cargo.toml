@@ -9,4 +9,3 @@ anyhow.workspace=true
 qr-core.workspace=true
 qr-encoder.workspace=true
 serde_json.workspace=true
-
