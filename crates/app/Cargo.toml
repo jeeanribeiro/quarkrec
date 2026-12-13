@@ -17,7 +17,7 @@ qr-ui={path="../ui"}
 open="5"
 trash="5"
 global-hotkey="0.11"
-rfd={version="0.17", default-features=false, features=["xdg-portal"]}
+rfd={version="0.18", default-features=false, features=["xdg-portal"]}
 arboard={version="3",default-features=false}
 
 [target.'cfg(windows)'.dependencies]
