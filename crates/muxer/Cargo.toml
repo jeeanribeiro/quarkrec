@@ -1,0 +1,11 @@
+[package]
+name="qr-muxer"
+edition.workspace=true
+version.workspace=true
+license.workspace=true
+
+[dependencies]
+anyhow.workspace=true
+mp4-atom="0.17"
+qr-core.workspace=true
+

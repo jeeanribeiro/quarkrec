@@ -1,51 +1,49 @@
-name: CI
-
+name: QuarkRec
 on:
   push:
-    branches: [main]
+    branches: [main, rust/quarkrec-v2]
   pull_request:
   workflow_dispatch:
-
+permissions:
+  contents: read
+concurrency:
+  group: quarkrec-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
-  checks:
-    name: Lint, test & build (Node ${{ matrix.node }})
-    runs-on: ubuntu-latest
+  native:
     strategy:
       fail-fast: false
       matrix:
-        node: [24, 26]
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '13.0'
+      CARGO_TERM_COLOR: never
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: pnpm/action-setup@v6
-
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgstreamer1.0-dev libxdo-dev libxkbcommon-dev libwayland-dev libdbus-1-dev libx11-dev libasound2-dev libgtk-3-dev libayatana-appindicator3-dev xvfb ffmpeg gstreamer1.0-plugins-{base,good,bad,ugly} gstreamer1.0-libav
+      - uses: Swatinem/rust-cache@v2
         with:
-          node-version: ${{ matrix.node }}
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Lint
-        run: pnpm lint
-
-      - name: Typecheck
-        run: pnpm typecheck
-
-      - name: Unit tests
-        run: pnpm test
-
-      - name: Build
-        run: pnpm build
-
-      - name: Electron smoke test
-        run: xvfb-run --auto-servernum pnpm test:e2e
-
-      - name: Upload Playwright report on failure
-        if: failure()
-        uses: actions/upload-artifact@v7
+          cache-on-failure: true
+      - name: Native capture checks
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Linux) cargo test -p qr-linux ;;
+            macOS) cargo test -p qr-macos ;;
+            Windows) cargo test -p qr-windows ;;
+          esac
+      - run: cargo test --locked --workspace
+      - run: cargo build --locked -p quarkrec
+      - uses: actions/upload-artifact@v4
         with:
-          name: playwright-report-node${{ matrix.node }}
-          path: playwright-report
-          retention-days: 7
+          name: debug-${{ runner.os }}
+          path: |
+            target/debug/quarkrec
+            target/debug/quarkrec.exe
+          if-no-files-found: error
+

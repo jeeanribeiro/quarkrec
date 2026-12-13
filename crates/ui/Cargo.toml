@@ -1,0 +1,10 @@
+[package]
+name="qr-ui"
+edition.workspace=true
+version.workspace=true
+license.workspace=true
+
+[dependencies]
+anyhow.workspace=true
+slint.workspace=true
+

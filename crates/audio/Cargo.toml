@@ -1,0 +1,10 @@
+[package]
+name="qr-audio"
+edition.workspace=true
+version.workspace=true
+license.workspace=true
+
+[dependencies]
+anyhow.workspace=true
+qr-core.workspace=true
+

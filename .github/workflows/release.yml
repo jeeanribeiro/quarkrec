@@ -1,65 +1,39 @@
-name: Release
-
-on:
-  push:
-    tags: ['v*']
-  workflow_dispatch:
-
+name: QuarkRec packages
+on: workflow_dispatch
 permissions:
-  contents: write
-
+  contents: read
 jobs:
-  build:
-    name: Build installers (${{ matrix.os }})
+  package:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest, windows-latest]
+        os: [ubuntu-24.04, macos-15, windows-2025]
     runs-on: ${{ matrix.os }}
     env:
-      # Unsigned community builds — never try to discover a signing identity.
-      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      MACOSX_DEPLOYMENT_TARGET: '13.0'
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: pnpm/action-setup@v6
-
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgstreamer1.0-dev libxdo-dev libxkbcommon-dev libwayland-dev libdbus-1-dev libasound2-dev libgtk-3-dev libayatana-appindicator3-dev
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked --workspace
+      - run: cargo build --release --locked -p quarkrec
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install nsis -y --no-progress
+          ./packaging/windows.ps1
+      - if: runner.os == 'macOS'
+        run: |
+          rustup target add x86_64-apple-darwin
+          cargo build --release --locked -p quarkrec --target x86_64-apple-darwin
+          bash packaging/macos.sh
+      - if: runner.os == 'Linux'
+        run: bash packaging/linux.sh
+      - uses: actions/upload-artifact@v4
         with:
-          node-version: 24
-          cache: pnpm
+          name: QuarkRec-${{ runner.os }}
+          path: packaging/out/*
+          if-no-files-found: error
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build app
-        run: pnpm build
-
-      - name: Package installers
-        run: pnpm exec electron-builder --publish never
-
-      - name: Attach installers to the GitHub release
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: ${{ github.ref_name }}
-          files: |
-            release/*/*.dmg
-            release/*/*.zip
-            release/*/*.exe
-            release/*/*.AppImage
-            release/*/*.deb
-            release/*/*.blockmap
-            release/*/latest*.yml
-
-      - name: Upload installers as workflow artifacts
-        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: installers-${{ matrix.os }}
-          path: |
-            release/*/*.dmg
-            release/*/*.exe
-            release/*/*.AppImage
-            release/*/*.deb
-          retention-days: 7

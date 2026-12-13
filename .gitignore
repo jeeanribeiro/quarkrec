@@ -27,3 +27,10 @@ Thumbs.db
 
 # TypeScript incremental state
 *.tsbuildinfo
+
+/target/
+*.partial
+*.mp4
+*.pdb
+/packaging/out/
+

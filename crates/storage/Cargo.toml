@@ -1,0 +1,14 @@
+[package]
+name="qr-storage"
+edition.workspace=true
+version.workspace=true
+license.workspace=true
+
+[dependencies]
+anyhow.workspace=true
+serde_json.workspace=true
+directories="6"
+fs2="0.4"
+qr-core.workspace=true
+qr-muxer.workspace=true
+
