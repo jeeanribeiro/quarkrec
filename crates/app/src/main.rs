@@ -107,10 +107,18 @@ enum Notice {
     Shortcut,
     #[cfg(target_os = "linux")]
     Warning(String),
-    Sources(i32, Result<Vec<Source>>),
+    Sources(u64, Result<Vec<Source>>),
     Mics(Vec<String>),
 }
+struct RegionOrigin {
+    mode: i32,
+    index: i32,
+    inputs: [SharedString; 4],
+    sources: Vec<Source>,
+}
 struct App {
+    request: u64,
+    previous: Option<RegionOrigin>,
     s: Settings,
     sources: Vec<Source>,
     mics: Vec<String>,
@@ -134,14 +142,56 @@ impl App {
     fn load_sources(&mut self, w: &Main) {
         let tx = self.tx.clone();
         let mode = w.get_mode();
+        self.request += 1;
+        let request = self.request;
+        w.set_ready(false);
         self.sources.clear();
         w.set_sources(strings(std::iter::once(
             tr(w, "Finding sources…", "Buscando fontes…").into(),
         )));
         w.set_source_index(0);
         thread::spawn(move || {
-            let _ = tx.send(Notice::Sources(mode, backend::sources(mode == 1)));
+            let _ = tx.send(Notice::Sources(request, backend::sources(mode == 1)));
         });
+    }
+    fn region(&mut self, w: &Main) {
+        self.previous = Some(RegionOrigin {
+            mode: w.get_mode(),
+            index: w.get_source_index(),
+            sources: self.sources.clone(),
+            inputs: [
+                w.get_crop_x(),
+                w.get_crop_y(),
+                w.get_crop_w(),
+                w.get_crop_h(),
+            ],
+        });
+        let reload = w.get_mode() == 1 || self.sources.is_empty();
+        w.set_mode(2);
+        if reload {
+            self.load_sources(w);
+        }
+        w.set_page(3);
+    }
+    fn cancel_region(&mut self, w: &Main) {
+        if let Some(old) = self.previous.take() {
+            self.request += 1;
+            w.set_mode(old.mode);
+            let [x, y, width, height] = old.inputs;
+            w.set_crop_x(x);
+            w.set_crop_y(y);
+            w.set_crop_w(width);
+            w.set_crop_h(height);
+            self.sources = old.sources;
+            if self.sources.is_empty() {
+                self.load_sources(w);
+            } else {
+                w.set_sources(strings(self.sources.iter().map(|s| s.name.clone())));
+                w.set_source_index(old.index);
+                w.set_ready(true);
+            }
+        }
+        w.set_page(0);
     }
     fn set_key(&mut self) -> Result<()> {
         #[cfg(target_os = "linux")]
@@ -212,6 +262,7 @@ impl App {
     }
     fn library(&mut self, w: &Main, focus: Option<PathBuf>) {
         self.stop_meter(w);
+        w.set_renaming(false);
         self.items = files::library(&files::folder(&self.s));
         if let Some(p) = focus.as_ref() {
             if p.parent() != Some(files::folder(&self.s).as_path()) {
@@ -267,6 +318,7 @@ impl App {
         let path = files::allocate(&files::folder(&self.s))?;
         self.ctl = Control::default();
         self.saving = false;
+        self.previous = None;
         self.tray.set_active(true);
         self.pending = Some((
             Instant::now() + Duration::from_secs(self.s.countdown as u64),
@@ -292,6 +344,7 @@ impl App {
         }
         self.ctl.stop();
         self.saving = true;
+        w.set_saving(true);
         let _ = self.bar.hide();
         w.set_rec_label(tr(w, "Saving…", "Salvando…").into());
     }
@@ -301,6 +354,7 @@ impl App {
         self.tray.set_active(false);
         self.tray.set_paused(false);
         w.set_busy(false);
+        w.set_saving(false);
         w.set_active(false);
         w.set_paused(false);
         let _ = self.bar.hide();
@@ -312,6 +366,7 @@ impl App {
     fn handle(&mut self, w: &Main, act: &str) -> Result<()> {
         hint(w, "");
         match act {
+            "toggle" | "pause" if self.saving => return Ok(()),
             "toggle" if w.get_busy() => {
                 self.end(w);
                 return Ok(());
@@ -340,6 +395,8 @@ impl App {
         match act {
             "toggle" => self.begin(w)?,
             "source" => self.load_sources(w),
+            "region" => self.region(w),
+            "cancel-region" => self.cancel_region(w),
             "settings" => {
                 self.stop_meter(w);
                 w.set_page(1);
@@ -354,8 +411,12 @@ impl App {
             }
             "select" => {}
             "back" => {
+                let test_audio = w.get_page() == 1 && w.get_section() == 1;
                 if w.get_page() == 3 {
-                    self.crop(w)?;
+                    let checked = self.crop(w)?;
+                    w.set_crop_w(checked.width.to_string().into());
+                    w.set_crop_h(checked.height.to_string().into());
+                    self.previous = None;
                 }
                 if w.get_page() == 1 {
                     self.set_key().unwrap_or_else(|e| hint(w, e));
@@ -363,6 +424,9 @@ impl App {
                 files::save(&self.s)?;
                 self.tray.set_pt(self.s.portuguese);
                 w.set_page(0);
+                if test_audio {
+                    self.start_meter(w);
+                }
             }
             "choose" => {
                 if let Some(dir) = rfd::FileDialog::new().pick_folder() {
@@ -439,6 +503,7 @@ impl App {
             }
             "rename" => {
                 let f = files::rename(&self.item(w)?.path, &w.get_new_name())?;
+                w.set_renaming(false);
                 self.library(w, Some(f))
             }
             "recover" => {
@@ -489,9 +554,13 @@ impl App {
                             .map_or(0, |i| i + 1) as _,
                     );
                 }
-                Notice::Sources(m, data) => {
-                    if m == w.get_mode() {
+                Notice::Sources(request, data) => {
+                    if request == self.request {
+                        if data.is_err() {
+                            w.set_sources(ModelRc::default());
+                        }
                         self.sources = data?;
+                        w.set_ready(!self.sources.is_empty());
                         w.set_sources(strings(self.sources.iter().map(|s| s.name.clone())));
                         w.set_source_index(0);
                         if self.sources.is_empty() {
@@ -596,6 +665,11 @@ impl App {
             });
         }
         if let Some(path) = &self.live {
+            if !self.saving && self.ctl.stopped() {
+                self.saving = true;
+                w.set_saving(true);
+                w.set_rec_label(tr(w, "Saving…", "Salvando…").into());
+            }
             let phase = self.ctl.phase(self.pending.is_some(), true);
             if phase == qr_core::Phase::Recording && !w.get_active() && !self.saving {
                 w.set_active(true);
@@ -653,9 +727,22 @@ fn dispatch(app: &Rc<RefCell<App>>, w: &Main, action: &str) {
     }
 }
 fn run() -> Result<()> {
-    let _lock = files::singleton()?;
+    // Preview runs use defaults and never claim a user's normal instance lock
+    // or register their global shortcut.
+    let preview = cfg!(debug_assertions)
+        && (std::env::var_os("QUARKREC_SNAPSHOT").is_some()
+            || (cfg!(windows) && std::env::var_os("QUARKREC_WGC_TEST").is_some()));
+    let _lock = if preview {
+        None
+    } else {
+        Some(files::singleton()?)
+    };
     let w = Main::new()?;
-    let s = files::read_settings();
+    let s = if preview {
+        Settings::default()
+    } else {
+        files::read_settings()
+    };
     populate(&w, &s);
     let (tx, rx) = channel();
     let tray = RecorderTray::new()?;
@@ -667,11 +754,12 @@ fn run() -> Result<()> {
     let use_native = !backend::portal();
     #[cfg(not(target_os = "linux"))]
     let use_native = true;
-    if use_native {
+    w.set_portal(!use_native);
+    if use_native && !preview {
         keys = GlobalHotKeyManager::new().ok();
     }
     #[cfg(target_os = "linux")]
-    if !use_native {
+    if !use_native && !preview {
         let tx = tx.clone();
         thread::spawn(move || {
             let tx2 = tx.clone();
@@ -685,6 +773,8 @@ fn run() -> Result<()> {
         });
     }
     let mut a = App {
+        request: 0,
+        previous: None,
         s,
         sources: vec![],
         mics: vec![],
@@ -713,9 +803,11 @@ fn run() -> Result<()> {
         -1
     });
     read_ui(&w, &mut a.s, &[]);
-    w.set_recover(!files::pending(&files::folder(&a.s)).is_empty());
-    if let Err(e) = a.set_key() {
-        hint(&w, e)
+    if !preview {
+        w.set_recover(!files::pending(&files::folder(&a.s)).is_empty());
+        if let Err(e) = a.set_key() {
+            hint(&w, e)
+        }
     }
     a.load_sources(&w);
     let app = Rc::new(RefCell::new(a));
@@ -725,7 +817,14 @@ fn run() -> Result<()> {
             let win = w.as_weak();
             $obj.on_action(move |action| {
                 if let (Some(app), Some(w)) = (weak.upgrade(), win.upgrade()) {
-                    dispatch(&app, &w, &action)
+                    if !preview
+                        || matches!(
+                            action.as_str(),
+                            "region" | "cancel-region" | "source" | "select" | "item"
+                        )
+                    {
+                        dispatch(&app, &w, &action)
+                    }
                 }
             });
         }};
@@ -789,7 +888,9 @@ fn run() -> Result<()> {
         }
     });
     w.show()?;
-    let _ = app.borrow().tray.show();
+    if !preview {
+        let _ = app.borrow().tray.show();
+    }
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--benchmark-idle")) {
         Timer::single_shot(Duration::from_secs(12), || {
             let _ = slint::quit_event_loop();
@@ -798,15 +899,11 @@ fn run() -> Result<()> {
     #[cfg(all(windows, debug_assertions))]
     if let Some(out) = std::env::var_os("QUARKREC_WGC_TEST") {
         let out = PathBuf::from(out);
-        let win = w.as_weak();
-        for (delay, dark) in [(2400, true), (4600, false)] {
-            let win = win.clone();
-            Timer::single_shot(Duration::from_millis(delay), move || {
-                if let Some(w) = win.upgrade() {
-                    w.set_dark(dark);
-                }
-            });
-        }
+        // The self-test only records this process. Reflect its real clock and
+        // pause state without starting a second capture via the UI.
+        w.set_dark(true);
+        w.set_pt(false);
+        let demo = w.as_weak();
         thread::spawn(move || {
             thread::sleep(Duration::from_secs(1));
             let test = (|| -> Result<()> {
@@ -845,6 +942,26 @@ fn run() -> Result<()> {
                         thread::sleep(Duration::from_millis(2400));
                         stop.stop();
                     });
+                    let view = demo.clone();
+                    let watch = ctl.clone();
+                    let path = job.path.clone();
+                    thread::spawn(move || {
+                        while !watch.stopped() {
+                            let showing = watch.running() && watch.elapsed().as_millis() > 650;
+                            let time = timer(watch.elapsed().as_secs());
+                            let bytes = size(path.metadata().map(|v| v.len()).unwrap_or_default());
+                            let paused = watch.paused();
+                            let _ = view.upgrade_in_event_loop(move |w| {
+                                w.set_busy(showing);
+                                w.set_active(showing);
+                                w.set_paused(paused);
+                                w.set_timer(time.into());
+                                w.set_size(bytes.into());
+                                w.set_rec_label(if paused { "Paused" } else { "Recording" }.into());
+                            });
+                            thread::sleep(Duration::from_millis(80));
+                        }
+                    });
                     let result = session::run(&job, &ctl);
                     eprintln!("mode={mode} {result:?} {}", ctl.message());
                     result?;
@@ -864,6 +981,12 @@ fn run() -> Result<()> {
 fn main() {
     if let Err(err) = run() {
         eprintln!("QuarkRec: {err:#}");
+        #[cfg(debug_assertions)]
+        if std::env::var_os("QUARKREC_WGC_TEST").is_some()
+            || std::env::var_os("QUARKREC_SNAPSHOT").is_some()
+        {
+            std::process::exit(1);
+        }
         let _ = rfd::MessageDialog::new()
             .set_title("QuarkRec")
             .set_description(format!("{err:#}"))
@@ -874,8 +997,30 @@ fn main() {
 #[cfg(debug_assertions)]
 mod qa {
     use super::*;
+    fn click(w: &Main, x: f32, y: f32) {
+        use slint::platform::{PointerEventButton, WindowEvent};
+        let position = slint::LogicalPosition::new(x, y);
+        let button = PointerEventButton::Left;
+        for event in [
+            WindowEvent::PointerMoved { position },
+            WindowEvent::PointerPressed { position, button },
+            WindowEvent::PointerReleased { position, button },
+        ] {
+            w.window().dispatch_event(event);
+        }
+    }
+    fn key(w: &Main, k: slint::platform::Key) {
+        use slint::platform::WindowEvent;
+        let text: SharedString = k.into();
+        w.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        w.window().dispatch_event(WindowEvent::KeyReleased { text });
+    }
     pub fn attach(w: &Main) -> Option<Timer> {
         let dir = std::env::var_os("QUARKREC_SNAPSHOT").map(PathBuf::from)?;
+        w.set_dark(true);
+        w.set_pt(false);
+        w.set_folder("Videos / Screen Recordings".into());
         let win = w.as_weak();
         let t = Timer::default();
         let mut n = 0;
@@ -887,14 +1032,98 @@ mod qa {
             }
             n += 1;
             match n {
-                1 => w.set_dark(true),
+                1 => w.set_dark(false),
                 2 => {
-                    w.set_dark(false);
-                    w.set_pt(true);
+                    w.set_dark(true);
                     w.set_page(1);
                 }
-                3 => w.set_page(3),
+                3 => {
+                    w.set_pt(true);
+                    w.set_page(3);
+                }
+                4 => {
+                    w.set_page(1);
+                    w.set_section(1);
+                    w.set_mic(true);
+                }
+                5 => w.set_section(2),
+                6 => {
+                    w.set_page(2);
+                    w.set_pt(false);
+                }
+                7 => {
+                    w.set_files(strings(
+                        [
+                            "Screen recording.mp4",
+                            "Design review.mp4",
+                            "QuarkRec-1797191045002-16680.mp4",
+                        ]
+                        .map(str::to_owned)
+                        .into_iter(),
+                    ));
+                    w.set_item(0);
+                    w.set_selected("Screen recording.mp4".into());
+                    w.set_details("2026-12-13  16:00   ·   00:04:32   ·   38.2 MB".into());
+                }
+                8 => {
+                    w.set_page(0);
+                    w.set_busy(true);
+                    w.set_active(true);
+                    w.set_timer("00:04:32".into());
+                    w.set_size("38.2 MB".into());
+                    w.set_rec_label("Recording".into());
+                }
+                9 => {
+                    w.set_paused(true);
+                    w.set_rec_label("Paused".into());
+                }
+                10 => {
+                    w.set_busy(false);
+                    w.set_pt(true);
+                    w.set_recover(true);
+                    w.set_testing(true);
+                    w.set_level(26);
+                    w.set_status("O microfone foi desconectado.".into());
+                }
+                11 => {
+                    w.set_active(false);
+                    w.set_paused(false);
+                    w.set_recover(false);
+                    w.set_status("".into());
+                    w.set_testing(false);
+                    w.set_mic(false);
+                    w.set_pt(false);
+                    w.set_section(0);
+                    w.set_page(1);
+                }
+                12 => click(&w, 260., 150.),
+                13 => {
+                    key(&w, slint::platform::Key::DownArrow);
+                    key(&w, slint::platform::Key::Return);
+                }
+                14 => {
+                    assert_eq!(w.get_resolution(), 4);
+                    eprintln!(
+                        "Video selection after clicking the field and pressing down: {}",
+                        w.get_resolution()
+                    );
+                    click(&w, 193., 99.);
+                }
+                15 => {
+                    assert_eq!(w.get_section(), 1);
+                    w.set_page(0);
+                }
+                16 => click(&w, 327., 105.),
+                17 => {
+                    assert_eq!(w.get_page(), 3);
+                    w.set_crop_w("48".into());
+                    click(&w, 40., 40.);
+                }
                 _ => {
+                    assert_eq!(w.get_mode(), 0);
+                    assert_eq!(w.get_page(), 0);
+                    assert_eq!(w.get_crop_w().as_str(), "640");
+                    eprintln!("Preview navigation and region cancellation passed");
                     let _ = slint::quit_event_loop();
                 }
             }

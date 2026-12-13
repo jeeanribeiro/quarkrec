@@ -2,7 +2,24 @@
 
 These are engineering checks on an early build. Only complete fragments can be recovered. Keep independent copies of important recordings.
 
-## Measurements
+## Alpha.2 interface and package checks
+
+The same Windows machine and virtual Linux setup described below were used for the dark interface. The desktop renders static gradients, translucent fills and highlights locally. It does not sample the desktop for a blur effect.
+
+| Check | Observation |
+| --- | --- |
+| Windows portable, NSIS installer | 13,864,960 bytes and 4,936,829 bytes. The installer was built but not installed |
+| Windows launch to detected window | 536, 116 and 147 ms. The two warm runs met the 200 ms goal for this proxy |
+| Mean idle working set per launch | 38.79, 34.14 and 34.15 MB. Above the 30 MB goal |
+| Application capture | 402 × 490, 125 frames, 4.17 s. Software region capture at 240 × 240, 124 frames, 4.13 s. Both H.264 files decoded |
+| Sequential native encoder sessions | All 100 one-second files decoded. 50 included silent AAC |
+| Interrupted recordings | Recovered 0.60 and 2.40 seconds after forced termination at 1.9 and 3.7 seconds. Complete fragments only |
+| Linux package | 7,245,516 bytes. Extracted and launched under Xvfb, system dependencies excluded |
+| Linux X11 capture | 640 × 360, 4.10 seconds, five fragments. Paused, resumed and decoded |
+| Workspace tests | 12 passed on Windows and 11 on Linux. The 100-session check ran separately |
+| Interface | Mouse and keyboard selection, tab navigation and cancellation of an edited region tested in both native builds. Checked default dark mode and saved light preference |
+
+## Alpha.1 measurements
 
 Windows 11 Pro x64, Intel Core i7-8565U, Intel UHD Graphics 620 and NVIDIA GeForce MX110. Linux tests used an isolated Ubuntu 24.04 amd64 environment under WSL, with a virtual X11 screen. The test app recorded only its own window or synthetic sources. Hardware encoder selection has not been verified. MB uses 1,000,000 bytes.
 

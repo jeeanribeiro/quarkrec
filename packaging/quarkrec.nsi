@@ -16,7 +16,7 @@ Section
  WriteUninstaller "$INSTDIR\Uninstall.exe"
  CreateShortCut "$SMPROGRAMS\QuarkRec.lnk" "$INSTDIR\QuarkRec.exe"
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QuarkRec" "DisplayName" "QuarkRec"
- WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QuarkRec" "DisplayVersion" "2.0.0-alpha.1"
+ WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QuarkRec" "DisplayVersion" "2.0.0-alpha.2"
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QuarkRec" "DisplayIcon" "$INSTDIR\QuarkRec.exe"
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QuarkRec" "UninstallString" '"$INSTDIR\Uninstall.exe"'
 SectionEnd

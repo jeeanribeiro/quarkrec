@@ -48,7 +48,7 @@ impl Default for Settings {
             }
             .into(),
             portuguese: false,
-            dark: false,
+            dark: true,
             microphone_device: String::new(),
             mic_volume: 100,
             desktop_volume: 100,
@@ -289,6 +289,14 @@ mod tests {
         c.stop();
         assert!(c.stopped());
         assert_eq!(timer(86401), "24:00:01")
+    }
+    #[test]
+    fn appearance_preferences() {
+        assert!(Settings::default().dark);
+        let legacy: Settings = serde_json::from_str(r#"{"frameRate":30}"#).unwrap();
+        assert!(legacy.dark);
+        let light: Settings = serde_json::from_str(r#"{"dark":false}"#).unwrap();
+        assert!(!light.dark);
     }
     #[test]
     fn v1() {

@@ -7,7 +7,7 @@ install -m644 packaging/QuarkRec.desktop "$stage/usr/share/applications/dev.jean
 install -m644 crates/ui/src/quark.svg "$stage/usr/share/icons/hicolor/scalable/apps/dev.jeanribeiro.QuarkRec.svg"
 cat > "$stage/DEBIAN/control" <<'CONTROL'
 Package: quarkrec
-Version: 2.0.0~alpha1
+Version: 2.0.0~alpha2
 Architecture: amd64
 Section: video
 Priority: optional

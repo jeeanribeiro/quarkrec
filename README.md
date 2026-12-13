@@ -2,9 +2,11 @@
 
 A tiny screen recorder that just works. Free, offline, and open source.
 
-**2.0.0-alpha.1** is the Rust rewrite of Screen Recorder. It is a development preview. Use disposable clips while testing and keep another copy of important material. The [Electron 1.0 release](https://github.com/jeeanribeiro/electron-screen-recorder/releases/tag/v1.0.0) and its installers remain available.
+**2.0.0-alpha.2** is the Rust rewrite of Screen Recorder. It is a development preview. Use disposable clips while testing and keep another copy of important material. The [Electron 1.0 release](https://github.com/jeeanribeiro/electron-screen-recorder/releases/tag/v1.0.0) and its installers remain available.
 
-<p><img src="docs/app/light.png" alt="QuarkRec in light mode" width="330"> <img src="docs/app/dark.png" alt="QuarkRec in dark mode" width="330"></p>
+<p><img src="docs/app/dark.png" alt="QuarkRec recorder in dark mode" width="330"> <img src="docs/app/settings.png" alt="Video settings with tabs for Audio and General" width="330"></p>
+
+The new dark theme uses static translucent layers. Switch to [light mode](docs/app/light.png) in **Settings → General**. Existing theme preferences are preserved. Choose **Video** for output settings or **Audio** for inputs and volume. The quality summary on the home screen opens Video directly.
 
 Choose a display, window or region. Enable the microphone and desktop sound separately. Press **Record** or use Ctrl+Shift+R (Command+Shift+R on macOS). Pause and resume from the recorder or the tray where supported. Stop to open the library. The app never uploads recordings, checks for updates in the background, or requires an account.
 

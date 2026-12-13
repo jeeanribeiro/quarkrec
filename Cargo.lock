@@ -3822,14 +3822,14 @@ checksum = "5688da11ccf90d77535f99e6ea6db13c1c8930cfd0f48a28e00127750724006d"
 
 [[package]]
 name = "qr-audio"
-version = "2.0.0-alpha.1"
+version = "2.0.0-alpha.2"
 dependencies = [
  "anyhow",
 ]
 
 [[package]]
 name = "qr-core"
-version = "2.0.0-alpha.1"
+version = "2.0.0-alpha.2"
 dependencies = [
  "anyhow",
  "serde",
@@ -3838,7 +3838,7 @@ dependencies = [
 
 [[package]]
 name = "qr-encoder"
-version = "2.0.0-alpha.1"
+version = "2.0.0-alpha.2"
 dependencies = [
  "anyhow",
  "qr-core",
@@ -3846,7 +3846,7 @@ dependencies = [
 
 [[package]]
 name = "qr-linux"
-version = "2.0.0-alpha.1"
+version = "2.0.0-alpha.2"
 dependencies = [
  "anyhow",
  "ashpd",
@@ -3861,7 +3861,7 @@ dependencies = [
 
 [[package]]
 name = "qr-macos"
-version = "2.0.0-alpha.1"
+version = "2.0.0-alpha.2"
 dependencies = [
  "anyhow",
  "qr-core",
@@ -3871,7 +3871,7 @@ dependencies = [
 
 [[package]]
 name = "qr-muxer"
-version = "2.0.0-alpha.1"
+version = "2.0.0-alpha.2"
 dependencies = [
  "anyhow",
  "mp4-atom",
@@ -3879,7 +3879,7 @@ dependencies = [
 
 [[package]]
 name = "qr-storage"
-version = "2.0.0-alpha.1"
+version = "2.0.0-alpha.2"
 dependencies = [
  "anyhow",
  "directories",
@@ -3891,14 +3891,14 @@ dependencies = [
 
 [[package]]
 name = "qr-ui"
-version = "2.0.0-alpha.1"
+version = "2.0.0-alpha.2"
 dependencies = [
  "slint",
 ]
 
 [[package]]
 name = "qr-windows"
-version = "2.0.0-alpha.1"
+version = "2.0.0-alpha.2"
 dependencies = [
  "anyhow",
  "cpal",
@@ -3912,7 +3912,7 @@ dependencies = [
 
 [[package]]
 name = "quarkrec"
-version = "2.0.0-alpha.1"
+version = "2.0.0-alpha.2"
 dependencies = [
  "anyhow",
  "arboard",

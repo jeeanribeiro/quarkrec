@@ -453,8 +453,8 @@ pub fn own_source() -> Result<Source> {
         Ok(Source {
             name: "QuarkRec smoke".into(),
             id: w.0 as u64,
-            width: 394,
-            height: 444,
+            width: 400,
+            height: 458,
             window: true,
         })
     }
