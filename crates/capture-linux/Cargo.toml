@@ -13,7 +13,7 @@ gstreamer="0.25"
 ashpd={version="0.14",features=["screencast","global_shortcuts"]}
 tokio={version="1",features=["rt-multi-thread","time"]}
 futures-util="0.3"
-x11rb={version="0.13",features=["randr"]}
+x11rb={version="0.14",features=["randr"]}
 
 [dev-dependencies]
 qr-muxer.workspace=true
