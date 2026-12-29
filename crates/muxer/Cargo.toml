@@ -6,4 +6,4 @@ license.workspace=true
 
 [dependencies]
 anyhow.workspace=true
-mp4-atom="0.17"
+mp4-atom="0.18"
